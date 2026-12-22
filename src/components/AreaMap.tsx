@@ -4,6 +4,8 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import * as maplibregl from "maplibre-gl";
 import { useEffect, useRef } from "react";
 
+const NO_PLACES: Pin[] = [];
+
 interface Pin {
   lat: number;
   lng: number;
@@ -18,7 +20,7 @@ export function AreaMap({
   areas,
   selected,
   onSelect,
-  places = [],
+  places = NO_PLACES,
 }: {
   areas: Pin[];
   selected: number;

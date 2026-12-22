@@ -22,10 +22,10 @@ export interface StartInput {
   lng: unknown;
 }
 
-function readPoint(input: StartInput | undefined, who: string) {
+function readPoint(input: StartInput | undefined, whose: string) {
   const lat = Number(input?.lat);
   const lng = Number(input?.lng);
-  if (!isInSingapore({ lat, lng })) throw new InputError(`${who}'s start point must be in Singapore.`);
+  if (!isInSingapore({ lat, lng })) throw new InputError(`${whose} start point must be in Singapore.`);
   return makePerson({ name: input?.name, lat, lng });
 }
 
@@ -35,7 +35,7 @@ export async function createMeetup(
   now = new Date(),
 ) {
   const host = readPoint(body.host, "Your");
-  const guest = body.guest ? readPoint(body.guest, "Your date") : null;
+  const guest = body.guest ? readPoint(body.guest, "Your date's") : null;
   const hostKey = newKey();
   const guestKey = guest ? newKey() : null;
   const meetup: Meetup = {
