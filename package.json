@@ -1,0 +1,35 @@
+{
+  "name": "meetmiddle-sg",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Find a fair place to meet in Singapore, by MRT and bus time, then pick where to eat or hang out.",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "tsc --noEmit",
+    "data:estimate": "tsx scripts/estimate-travel-times.ts",
+    "data:coords": "tsx scripts/refresh-station-coords.ts",
+    "data:onemap": "tsx scripts/build-travel-times.ts",
+    "try": "tsx scripts/try-pair.ts"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "maplibre-gl": "^6.23.1",
+    "next": "^16.5.3",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "tsx": "^4.23.16",
+    "typescript": "^5.9.3",
+    "vitest": "^5.1.2"
+  }
+}

@@ -1,0 +1,4 @@
+{
+  "source": "estimate",
+  "note": "Placeholder. The app estimates travel times from the line map until you run `npm run data:onemap`, which replaces this file with OneMap's real public transport times."
+}
