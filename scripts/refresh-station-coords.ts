@@ -7,7 +7,7 @@
  */
 import { writeFileSync } from "node:fs";
 import { distanceKm } from "../src/lib/geo";
-import { oneMapConfigured, searchOneMap } from "../src/lib/providers/onemap";
+import { getOneMapToken, oneMapConfigured, searchOneMap } from "../src/lib/providers/onemap";
 import { BASE_STATIONS, type Station } from "../src/lib/network/stations";
 import { loadEnv, sleep } from "./env";
 
@@ -29,8 +29,12 @@ async function main() {
     console.error("Set ONEMAP_EMAIL and ONEMAP_PASSWORD in .env.local first. Register at https://www.onemap.gov.sg/apidocs/register");
     process.exit(1);
   }
+  console.log("meetmiddle station coordinates, version 3");
   // Stop at once if OneMap turns us away, instead of failing every station.
+  await getOneMapToken();
+  console.log("Signed in to OneMap.");
   await searchOneMap("Bishan MRT Station");
+  console.log("OneMap search works. Looking up every station…");
 
   const out: Record<string, { lat: number; lng: number }> = {};
   const missing: string[] = [];

@@ -42,16 +42,43 @@ export function parseSearchResults(body: unknown): Place[] {
     .filter((p) => isInSingapore(p));
 }
 
+/** OneMap's examples send the raw token; some of its services want "Bearer <token>". We try both. */
+let bearerFirst = false;
+
 /**
- * OneMap's search now answers 401 without a token, so we send the same token
- * as routing (the raw token in the Authorization header, no "Bearer").
+ * A GET to OneMap with the sign-in token. On a 401 it tries the other header
+ * style, then a fresh token, before giving up.
  */
+async function oneMapGet(url: string, timeoutMs: number, fetchImpl: typeof fetch): Promise<Response> {
+  const send = (auth?: string) =>
+    fetchImpl(url, {
+      headers: { accept: "application/json", ...(auth ? { Authorization: auth } : {}) },
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+  if (!oneMapConfigured()) return send();
+
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const tok = await getOneMapToken(fetchImpl);
+    const styles = bearerFirst ? [`Bearer ${tok}`, tok] : [tok, `Bearer ${tok}`];
+    for (const auth of styles) {
+      const res = await send(auth);
+      if (res.status !== 401) {
+        bearerFirst = auth.startsWith("Bearer ");
+        return res;
+      }
+    }
+    resetOneMapToken(); // The token may be stale: get a new one and try once more.
+  }
+  throw new Error(
+    "OneMap signed you in but then refused the request (401). Check that ONEMAP_EMAIL and ONEMAP_PASSWORD in .env.local are for a confirmed OneMap account.",
+  );
+}
+
+/** OneMap's search now answers 401 without a token, so we send the same token as routing. */
 export async function searchOneMap(query: string, fetchImpl: typeof fetch = fetch): Promise<Place[]> {
   const url = `${BASE}/api/common/elastic/search?searchVal=${encodeURIComponent(query)}&returnGeom=Y&getAddrDetails=Y&pageNum=1`;
-  const headers: Record<string, string> = { accept: "application/json" };
-  if (oneMapConfigured()) headers.Authorization = await getOneMapToken(fetchImpl);
-  const res = await fetchImpl(url, { headers, signal: AbortSignal.timeout(6000) });
-  if (res.status === 401 && !oneMapConfigured()) {
+  const res = await oneMapGet(url, 6000, fetchImpl);
+  if (res.status === 401) {
     throw new Error("OneMap search failed: 401. Set ONEMAP_EMAIL and ONEMAP_PASSWORD in .env.local.");
   }
   if (!res.ok) throw new Error(`OneMap search failed: ${res.status}`);
@@ -67,6 +94,11 @@ let token: { value: string; expiresAt: number } | null = null;
 /** For tests: forget the cached token. */
 export function resetOneMapToken() {
   token = null;
+}
+
+/** For tests: forget which header style worked. */
+export function resetOneMapHeaderStyle() {
+  bearerFirst = false;
 }
 
 export async function getOneMapToken(fetchImpl: typeof fetch = fetch): Promise<string> {
@@ -121,10 +153,7 @@ export async function routeMinutes(
     maxWalkDistance: "1000",
     numItineraries: "3",
   });
-  const res = await fetchImpl(`${BASE}/api/public/routingsvc/route?${params}`, {
-    headers: { Authorization: await getOneMapToken(fetchImpl) },
-    signal: AbortSignal.timeout(10000),
-  });
+  const res = await oneMapGet(`${BASE}/api/public/routingsvc/route?${params}`, 10000, fetchImpl);
   if (res.status === 429) throw new Error("OneMap rate limit");
   if (!res.ok) return null;
   return parseRouteMinutes(await res.json());

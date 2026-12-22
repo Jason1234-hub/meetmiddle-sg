@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { buildNetwork } from "@/lib/network/network";
 import { geocode, matchStations, parseCoordinates } from "@/lib/providers/geocode";
-import { oneMapDateTime, parseRouteMinutes, parseSearchResults, resetOneMapToken, searchOneMap } from "@/lib/providers/onemap";
+import { oneMapDateTime, parseRouteMinutes, parseSearchResults, resetOneMapHeaderStyle, resetOneMapToken, routeMinutes, searchOneMap } from "@/lib/providers/onemap";
 import { directionsUrl, isIndoorType, parseGooglePlaces, samplePlaces } from "@/lib/providers/places";
 import { parseTwoHourForecast } from "@/lib/providers/weather";
 
@@ -46,6 +46,7 @@ describe("OneMap search sign-in", () => {
   afterEach(() => {
     vi.unstubAllEnvs();
     resetOneMapToken();
+    resetOneMapHeaderStyle();
   });
 
   it("sends the raw token from getToken on search", async () => {
@@ -64,6 +65,37 @@ describe("OneMap search sign-in", () => {
     expect(seen.filter((c) => c.url.includes("getToken"))).toHaveLength(1);
     const searches = seen.filter((c) => c.url.includes("elastic/search"));
     expect(searches.map((c) => c.auth)).toEqual(["tok123", "tok123"]);
+  });
+
+  it("switches to a Bearer token if OneMap refuses the raw one, and remembers", async () => {
+    vi.stubEnv("ONEMAP_EMAIL", "me@example.com");
+    vi.stubEnv("ONEMAP_PASSWORD", "pw");
+    const auths: Array<string | undefined> = [];
+    const fake = (async (url: string, init: RequestInit) => {
+      if (url.includes("getToken")) return new Response(JSON.stringify({ access_token: "tok", expiry_timestamp: Date.now() / 1000 + 86400 }));
+      const auth = (init.headers as Record<string, string>)?.Authorization;
+      auths.push(auth);
+      if (auth !== "Bearer tok") return new Response("{}", { status: 401 });
+      return new Response(JSON.stringify(url.includes("routingsvc") ? { plan: { itineraries: [{ duration: 600 }] } } : { results: [] }));
+    }) as unknown as typeof fetch;
+    await searchOneMap("bishan", fake);
+    expect(await routeMinutes({ lat: 1.3, lng: 103.8 }, { lat: 1.35, lng: 103.85 }, new Date(), fake)).toBe(10);
+    expect(auths).toEqual(["tok", "Bearer tok", "Bearer tok"]);
+  });
+
+  it("gives a clear error when both header styles are refused", async () => {
+    vi.stubEnv("ONEMAP_EMAIL", "me@example.com");
+    vi.stubEnv("ONEMAP_PASSWORD", "pw");
+    let tokens = 0;
+    const fake = (async (url: string) => {
+      if (url.includes("getToken")) {
+        tokens++;
+        return new Response(JSON.stringify({ access_token: "tok", expiry_timestamp: Date.now() / 1000 + 86400 }));
+      }
+      return new Response("{}", { status: 401 });
+    }) as unknown as typeof fetch;
+    await expect(searchOneMap("bishan", fake)).rejects.toThrow(/signed you in but then refused/);
+    expect(tokens).toBe(2);
   });
 
   it("explains a 401 when no OneMap details are set", async () => {
