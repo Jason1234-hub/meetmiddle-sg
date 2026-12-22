@@ -1,14 +1,17 @@
 /**
  * Replaces the hand-written station coordinates with OneMap's.
- * OneMap search needs no account. Writes data/station-coords.json.
+ * OneMap search needs ONEMAP_EMAIL and ONEMAP_PASSWORD in .env.local.
+ * Writes data/station-coords.json.
  *
  *   npm run data:coords
  */
 import { writeFileSync } from "node:fs";
 import { distanceKm } from "../src/lib/geo";
-import { searchOneMap } from "../src/lib/providers/onemap";
+import { oneMapConfigured, searchOneMap } from "../src/lib/providers/onemap";
 import { BASE_STATIONS, type Station } from "../src/lib/network/stations";
-import { sleep } from "./env";
+import { loadEnv, sleep } from "./env";
+
+loadEnv();
 
 async function locate(station: Station) {
   const kind = station.kind.toUpperCase();
@@ -22,6 +25,13 @@ async function locate(station: Station) {
 }
 
 async function main() {
+  if (!oneMapConfigured()) {
+    console.error("Set ONEMAP_EMAIL and ONEMAP_PASSWORD in .env.local first. Register at https://www.onemap.gov.sg/apidocs/register");
+    process.exit(1);
+  }
+  // Stop at once if OneMap turns us away, instead of failing every station.
+  await searchOneMap("Bishan MRT Station");
+
   const out: Record<string, { lat: number; lng: number }> = {};
   const missing: string[] = [];
   for (const station of BASE_STATIONS) {

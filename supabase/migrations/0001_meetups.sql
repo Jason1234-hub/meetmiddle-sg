@@ -23,6 +23,10 @@ create index if not exists meetups_expires_at_idx on public.meetups (expires_at)
 -- and no policies, the public anon key can't touch it.
 alter table public.meetups enable row level security;
 
+-- Some newer Supabase projects don't give the service role access to tables
+-- made in the SQL editor. Without this line, saving a meetup fails.
+grant all on table public.meetups to service_role;
+
 -- Optional: delete expired rows every 15 minutes even when nobody uses the app.
 -- Needs the pg_cron extension (Database > Extensions in Supabase).
 -- select cron.schedule('purge-expired-meetups', '*/15 * * * *',

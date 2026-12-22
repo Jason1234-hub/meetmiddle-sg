@@ -22,7 +22,7 @@ Open http://localhost:3000. Everything works with no accounts or keys:
 
 | Part | Without keys | With keys |
 | --- | --- | --- |
-| Address and postal code search | OneMap search (free, no account), falling back to MRT station names | same |
+| Address and postal code search | MRT station names only | OneMap search: postal codes, addresses, places |
 | Travel times between stations | Estimated from the MRT map | OneMap's real public transport times |
 | Getting from your start to a station | Estimated walk or feeder bus | OneMap routing, including buses |
 | Places | Clearly labelled sample places | Google Places |
@@ -48,14 +48,14 @@ npm run try -- 1.3521,103.8198 "Pasir Ris"  # station names or lat,lng
 Copy `.env.example` to `.env.local` and fill in each key as you get it. When you deploy, add the same keys in Vercel under Project > Settings > Environment Variables. Never commit `.env.local` (it's in `.gitignore`).
 
 1. **OneMap (free).** Register at https://www.onemap.gov.sg/apidocs/register with your email and confirm it.
-   - Put the email and password in `ONEMAP_EMAIL` and `ONEMAP_PASSWORD`. The app gets a token from them by itself and renews it every 3 days.
+   - Put the email and password in `ONEMAP_EMAIL` and `ONEMAP_PASSWORD`. The app gets a token from them by itself and renews it every 3 days. OneMap's address search needs them too (it answers "401" without them), so set them before trying the search box or the data scripts.
    - Then run `npm run data:coords` (exact station coordinates, about a minute) and `npm run data:onemap` (real station-to-station times, roughly 1.5 to 2 hours; you can stop it and run it again). Commit the two files they change in `data/`.
    - Read OneMap's terms of use before launch. The research didn't find published usage limits or commercial terms.
 2. **Google Places API (New) (paid past the free tier).** In https://console.cloud.google.com create a project, add billing, turn on "Places API (New)", then create an API key under APIs & Services > Credentials and restrict it to that API.
    - Put it in `GOOGLE_PLACES_API_KEY`. It stays on the server and never reaches the browser.
    - Cost: the app asks for ratings, price and opening hours, which puts each search in Google's Enterprise tier. Check the current prices at https://developers.google.com/maps/billing-and-pricing/pricing and set a budget alert. Each area and tab is cached for 10 minutes to save calls.
-3. **Supabase (free tier).** Create a project at https://supabase.com, open SQL Editor and run `supabase/migrations/0001_meetups.sql`.
-   - From Project Settings > API, put the Project URL in `SUPABASE_URL` and the `service_role` key in `SUPABASE_SERVICE_ROLE_KEY`. That key is a secret; this app only uses it on the server.
+3. **Supabase (free tier).** Create a project at https://supabase.com, open SQL Editor and run `supabase/migrations/0001_meetups.sql`. It ends with a `grant` line that some newer projects need, or saving a meetup fails.
+   - From Project Settings > API Keys, put the Project URL in `SUPABASE_URL` and the `service_role` key (on the "Legacy API keys" tab) in `SUPABASE_SERVICE_ROLE_KEY`. The publishable key won't work. That key is a secret; this app only uses it on the server.
    - You need this before deploying: without it, share links break on Vercel, because each request can land on a different server.
 4. **Vercel (free tier).** At https://vercel.com, import the `meetmiddle-sg` GitHub repo, add the keys above and deploy. Vercel runs `npm run build` itself.
 

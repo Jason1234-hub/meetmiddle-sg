@@ -1,7 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { buildNetwork } from "@/lib/network/network";
 import { geocode, matchStations, parseCoordinates } from "@/lib/providers/geocode";
-import { oneMapDateTime, parseRouteMinutes, parseSearchResults } from "@/lib/providers/onemap";
+import { oneMapDateTime, parseRouteMinutes, parseSearchResults, resetOneMapToken, searchOneMap } from "@/lib/providers/onemap";
 import { directionsUrl, isIndoorType, parseGooglePlaces, samplePlaces } from "@/lib/providers/places";
 import { parseTwoHourForecast } from "@/lib/providers/weather";
 
@@ -39,6 +39,45 @@ describe("OneMap parsing", () => {
 
   it("formats dates in Singapore time", () => {
     expect(oneMapDateTime(new Date("2026-12-22T11:30:00Z"))).toEqual({ date: "12-22-2026", time: "19:30:00" });
+  });
+});
+
+describe("OneMap search sign-in", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    resetOneMapToken();
+  });
+
+  it("sends the raw token from getToken on search", async () => {
+    vi.stubEnv("ONEMAP_EMAIL", "me@example.com");
+    vi.stubEnv("ONEMAP_PASSWORD", "pw");
+    const seen: Array<{ url: string; auth?: string }> = [];
+    const fake = (async (url: string, init: RequestInit) => {
+      seen.push({ url, auth: (init.headers as Record<string, string>)?.Authorization });
+      if (url.includes("getToken")) {
+        return new Response(JSON.stringify({ access_token: "tok123", expiry_timestamp: String(Date.now() / 1000 + 3 * 86400) }));
+      }
+      return new Response(JSON.stringify({ results: [] }));
+    }) as unknown as typeof fetch;
+    await searchOneMap("bishan", fake);
+    await searchOneMap("tampines", fake);
+    expect(seen.filter((c) => c.url.includes("getToken"))).toHaveLength(1);
+    const searches = seen.filter((c) => c.url.includes("elastic/search"));
+    expect(searches.map((c) => c.auth)).toEqual(["tok123", "tok123"]);
+  });
+
+  it("explains a 401 when no OneMap details are set", async () => {
+    vi.stubEnv("ONEMAP_EMAIL", "");
+    vi.stubEnv("ONEMAP_PASSWORD", "");
+    const fake = (async () => new Response("{}", { status: 401 })) as unknown as typeof fetch;
+    await expect(searchOneMap("bishan", fake)).rejects.toThrow(/ONEMAP_EMAIL/);
+  });
+
+  it("says when OneMap rejects the email and password", async () => {
+    vi.stubEnv("ONEMAP_EMAIL", "me@example.com");
+    vi.stubEnv("ONEMAP_PASSWORD", "wrong");
+    const fake = (async () => new Response("{}", { status: 401 })) as unknown as typeof fetch;
+    await expect(searchOneMap("bishan", fake)).rejects.toThrow(/didn't accept/);
   });
 });
 

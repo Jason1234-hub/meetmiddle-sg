@@ -42,9 +42,18 @@ export function parseSearchResults(body: unknown): Place[] {
     .filter((p) => isInSingapore(p));
 }
 
+/**
+ * OneMap's search now answers 401 without a token, so we send the same token
+ * as routing (the raw token in the Authorization header, no "Bearer").
+ */
 export async function searchOneMap(query: string, fetchImpl: typeof fetch = fetch): Promise<Place[]> {
   const url = `${BASE}/api/common/elastic/search?searchVal=${encodeURIComponent(query)}&returnGeom=Y&getAddrDetails=Y&pageNum=1`;
-  const res = await fetchImpl(url, { headers: { accept: "application/json" }, signal: AbortSignal.timeout(6000) });
+  const headers: Record<string, string> = { accept: "application/json" };
+  if (oneMapConfigured()) headers.Authorization = await getOneMapToken(fetchImpl);
+  const res = await fetchImpl(url, { headers, signal: AbortSignal.timeout(6000) });
+  if (res.status === 401 && !oneMapConfigured()) {
+    throw new Error("OneMap search failed: 401. Set ONEMAP_EMAIL and ONEMAP_PASSWORD in .env.local.");
+  }
   if (!res.ok) throw new Error(`OneMap search failed: ${res.status}`);
   return parseSearchResults(await res.json());
 }
@@ -55,6 +64,11 @@ export function oneMapConfigured(): boolean {
 
 let token: { value: string; expiresAt: number } | null = null;
 
+/** For tests: forget the cached token. */
+export function resetOneMapToken() {
+  token = null;
+}
+
 export async function getOneMapToken(fetchImpl: typeof fetch = fetch): Promise<string> {
   if (token && token.expiresAt - Date.now() > 10 * 60_000) return token.value;
   const res = await fetchImpl(`${BASE}/api/auth/post/getToken`, {
@@ -63,8 +77,12 @@ export async function getOneMapToken(fetchImpl: typeof fetch = fetch): Promise<s
     body: JSON.stringify({ email: process.env.ONEMAP_EMAIL, password: process.env.ONEMAP_PASSWORD }),
     signal: AbortSignal.timeout(8000),
   });
+  if (res.status === 401 || res.status === 404) {
+    throw new Error(`OneMap didn't accept ONEMAP_EMAIL and ONEMAP_PASSWORD (${res.status}). Check them in .env.local.`);
+  }
   if (!res.ok) throw new Error(`OneMap token request failed: ${res.status}`);
   const body = (await res.json()) as { access_token: string; expiry_timestamp: string | number };
+  if (!body.access_token) throw new Error("OneMap gave no token. Check ONEMAP_EMAIL and ONEMAP_PASSWORD in .env.local.");
   token = { value: body.access_token, expiresAt: Number(body.expiry_timestamp) * 1000 };
   return token.value;
 }
