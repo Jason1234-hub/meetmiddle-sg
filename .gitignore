@@ -10,3 +10,6 @@ coverage/
 next-env.d.ts
 data/.onemap-cache.json
 tsconfig.tsbuildinfo
+
+# Copied from maplibre-gl by `npm run map-worker`
+public/maplibre-gl-worker.mjs

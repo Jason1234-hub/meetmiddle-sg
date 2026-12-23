@@ -4,6 +4,11 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import * as maplibregl from "maplibre-gl";
 import { useEffect, useRef } from "react";
 
+// MapLibre draws the map in a background worker that it looks for next to its
+// own file. Next.js bundles that file elsewhere, so the worker failed to load.
+// `npm run dev` and `npm run build` copy the worker into public/ first.
+maplibregl.setWorkerUrl("/maplibre-gl-worker.mjs");
+
 const NO_PLACES: Pin[] = [];
 
 interface Pin {

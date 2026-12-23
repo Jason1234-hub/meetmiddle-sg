@@ -4,16 +4,18 @@
   "private": true,
   "description": "Find a fair place to meet in Singapore, by MRT and bus time, then pick where to eat or hang out.",
   "scripts": {
+    "predev": "npm run map-worker",
     "dev": "next dev",
+    "prebuild": "npm run map-worker",
     "build": "next build",
     "start": "next start",
     "test": "vitest run",
     "test:watch": "vitest",
     "typecheck": "tsc --noEmit",
-    "data:estimate": "tsx scripts/estimate-travel-times.ts",
     "data:coords": "tsx scripts/refresh-station-coords.ts",
     "data:onemap": "tsx scripts/build-travel-times.ts",
-    "try": "tsx scripts/try-pair.ts"
+    "try": "tsx scripts/try-pair.ts",
+    "map-worker": "node -e \"require('fs').copyFileSync('node_modules/maplibre-gl/dist/maplibre-gl-worker.mjs','public/maplibre-gl-worker.mjs')\""
   },
   "engines": {
     "node": ">=20"
